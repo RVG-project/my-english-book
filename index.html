@@ -312,7 +312,7 @@ body.locked{overflow:hidden}
     <div id="castgrid"></div></div>
   <div class="sec"><label class="t">Pronunciation check test</label>
     <div class="appinfo">Tap the button and say “Hello, how are you?”. If it fails, send a screenshot of this box to your teacher.
-    <button id="mtBtn">Test the microphone</button><pre id="mtLog" style="white-space:pre-wrap;font-size:.78rem;margin:10px 0 0;color:var(--ink)"></pre>
+    <div class="sbtns" style="margin-top:0"><button id="mtBtn">Test the microphone</button><button id="mtBtn2">Test after recording</button></div><pre id="mtLog" style="white-space:pre-wrap;font-size:.78rem;margin:10px 0 0;color:var(--ink)"></pre>
     <div class="seg" id="srSeg" style="margin-top:10px"><button data-m="A">Check mode A</button><button data-m="B">Check mode B</button></div></div></div>
   <div class="sec"><label class="t">App</label><div class="appinfo" id="appInfo"></div></div>
   <div class="sec"><label class="t">Access</label><div class="acct"><span id="acctTx">Student code</span><button id="logout">Log out</button></div></div>
@@ -450,7 +450,7 @@ async function waitRun(ms,run){const end=Date.now()+ms;while(Date.now()<end){if(
 
 /* ================= SOUND EFFECTS ================= */
 let ac=null;
-function tone(f,d,t0=0,type='sine',vol=.16){if(!$('sfx').checked)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+function tone(f,d,t0=0,type='sine',vol=.16){if(!$('sfx').checked)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();
   const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+t0;o.type=type;o.frequency.value=f;
   g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(vol,s+.02);g.gain.exponentialRampToValueAtTime(.001,s+d);
   o.connect(g).connect(ac.destination);o.start(s);o.stop(s+d+.05)}catch(e){}}
@@ -488,8 +488,10 @@ const Rec={
   active(){return !!(this.mr&&this.mr.state==='recording')}
 };
 let playEl=null;
-function playBlob(b){return new Promise(res=>{stopBlob();if(!b)return res();const a=new Audio(URL.createObjectURL(b));playEl=a;a.onended=a.onerror=()=>res();a.play().catch(()=>res())})}
-function stopBlob(){if(playEl){try{playEl.pause()}catch(e){}playEl=null}}
+function freeAudio(a){try{a.pause();const u=a.src;a.removeAttribute('src');a.load();if(u&&u.startsWith('blob:'))URL.revokeObjectURL(u)}catch(e){}}
+function playBlob(b){return new Promise(res=>{stopBlob();if(!b)return res();const a=new Audio(URL.createObjectURL(b));playEl=a;
+  const done=()=>{if(playEl===a){freeAudio(a);playEl=null}res()};a.onended=a.onerror=done;a.play().catch(done)})}
+function stopBlob(){if(playEl){freeAudio(playEl);playEl=null}}
 function download(b,name){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),500)}
 function micMsg(e){return /NotAllowed|Permission|Security/i.test(e&&e.name||'')?'Please allow the microphone: tap the 🔒 icon next to the address → Microphone → Allow.':'The microphone is not available. Try Google Chrome or Microsoft Edge.'}
 
@@ -743,9 +745,11 @@ function srMode(){try{return localStorage.getItem('meb_srmode')||'A'}catch(e){re
 function setSrMode(m){try{localStorage.setItem('meb_srmode',m)}catch(e){}}
 function newRec(mode){const rec=new SR();rec.lang='en-US';rec.continuous=false;
   if(mode==='B'){rec.interimResults=false;rec.maxAlternatives=1}else{rec.interimResults=true;rec.maxAlternatives=5}return rec}
-function micTest(){const out=$('mtLog'),b=$('mtBtn');if(!SR){out.textContent='This browser has no speech recognition. Use Google Chrome.';return}
+function micTestAfterRec(){const out=$('mtLog');out.textContent='Recording 2 seconds… say anything.';
+  Rec.start(2000,()=>{out.textContent+='\nRecording done. Now say: Hello, how are you?';setTimeout(()=>micTest(true),400)}).catch(e=>{out.textContent='Recording failed: '+(e.name||e.message)})}
+function micTest(keep){const out=$('mtLog'),b=$('mtBtn');if(!keep)out.textContent='';if(!SR){out.textContent='This browser has no speech recognition. Use Google Chrome.';return}
   if(synth)synth.cancel();const mode=srMode(),rec=newRec(mode),t0=Date.now(),log=[];
-  const add=s=>{log.push(((Date.now()-t0)/1000).toFixed(1)+'s  '+s);out.textContent=log.join('\n')};
+  const pre=keep?out.textContent+'\n':'';const add=s=>{log.push(((Date.now()-t0)/1000).toFixed(1)+'s  '+s);out.textContent=pre+log.join('\n')};
   add('mode '+mode+', language en-US. Say: Hello, how are you?');
   ['start','audiostart','soundstart','speechstart','speechend','soundend','audioend'].forEach(ev=>rec.addEventListener(ev,()=>add(ev)));
   rec.onresult=e=>{for(let k=e.resultIndex;k<e.results.length;k++){const r=e.results[k];add((r.isFinal?'RESULT: ':'partial: ')+'“'+r[0].transcript+'”')}};
@@ -792,7 +796,7 @@ const Practice={
     $('sListen').onclick=()=>this.speak(it.t,1);$('sSlow').onclick=()=>this.speak(it.t,0.6);
     if(CAN_REC){$('sRec').onclick=()=>this.recordMe();$('sMine').onclick=()=>this.playMine();$('sCmp').onclick=()=>this.compare();
       document.querySelectorAll('.rb').forEach(b=>{b.classList.toggle('on',it._self===b.dataset.l);b.onclick=()=>this.selfRate(b.dataset.l)})}
-    if(SR)$('sCheck').onclick=()=>this.listening?this.stopRec():this.listen();
+    if(SR)$('sCheck').onclick=()=>this.listening?this.stopRec():this.prepListen();
     $('pNext').onclick=()=>this.next();$('pBack').onclick=()=>{this.stopAll();this.i--;this.show()};
     if(it._lv)this.draw(it._lv,1);
     if(r)this.showRes(r);
@@ -868,6 +872,10 @@ const Practice={
       const n=$('pNext');n.className='next';n.textContent=this.i===this.items.length-1?'Finish':'Next'}
     if(l==='great')ding()},
   /* ---- step 3 ---- */
+  prepListen(){ /* give the microphone and the speaker back to the phone before asking it to listen */
+    if(synth)synth.cancel();stopBlob();Rec.cancel();this.stopMeter();
+    try{if(ac&&ac.state==='running')ac.suspend()}catch(e){}
+    $('pTip').textContent='Starting…';setTimeout(()=>{if($('prac').classList.contains('show'))this.listen()},IS_MOBILE?350:0)},
   listen(withRec,retry,prevCode){
     if(!SR){toast('Please use Google Chrome or Microsoft Edge to check your pronunciation.');return}
     if(!withRec){if(synth)synth.cancel();stopBlob();Rec.cancel();this.stopMeter()}
@@ -885,7 +893,7 @@ const Practice={
         if(withRec)return;
         this.fails=(this.fails||0)+1;
         const code=noMatch?'no-match '+mode:errCode||prevCode||(heardSpeech?'speech-no-words':heardAudio?'no-result':'no-audio');
-        if(noMatch&&mode==='A'){setSrMode('B');tip.textContent=`The app heard your voice but couldn’t understand the words (${code}). I changed a setting: tap “Check again” and try once more.`}
+        if(noMatch&&!this.switched){this.switched=true;setSrMode(mode==='A'?'B':'A');tip.textContent=`The app heard your voice but couldn’t understand the words (${code}). I changed a setting: tap “Check again” and try once more.`}
         else if(noMatch||heardSpeech)tip.textContent=`The app heard your voice but couldn’t understand the words (${code}). Say it louder and more slowly, about 20 cm from the phone.`;
         else if(this.fails>=2&&!heardAudio)tip.innerHTML=`The automatic check is not working on this phone (${code}). Use step 2: compare and choose how you sounded. <br>Tip: check that the <b>Google</b> app is installed and updated, and that voice typing works.`;
         else tip.textContent=(code==='no-speech'||code==='no-result')?`I didn’t hear the words (${code}). Wait for “Listening…”, then say it clearly, close to the phone.`:`I didn’t hear you (${code}). Tap the button, wait for “Listening…” and speak.`;return}
@@ -994,7 +1002,7 @@ window.addEventListener('appinstalled',()=>{$('inst').classList.remove('show');t
 $('instYes').onclick=doInstall;
 $('instNo').onclick=()=>{$('inst').classList.remove('show');try{localStorage.setItem('meb_inst_no',Date.now())}catch(_){}};
 appInfo();
-$('mtBtn').onclick=micTest;
+$('mtBtn').onclick=()=>micTest();$('mtBtn2').onclick=micTestAfterRec;
 function paintSr(){document.querySelectorAll('#srSeg button').forEach(b=>b.classList.toggle('on',b.dataset.m===srMode()))}
 document.querySelectorAll('#srSeg button').forEach(b=>b.onclick=()=>{setSrMode(b.dataset.m);paintSr()});paintSr();
 </script>
