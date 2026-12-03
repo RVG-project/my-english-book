@@ -974,8 +974,10 @@ const CODES=new Set(["80447ec8fc229f88", "53dd22bf283049bf", "8c7d65e8c5826150",
 function fnv(s,seed){let x=seed>>>0;for(let i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,16777619)>>>0}return x}
 function hcode(c){const s='MEB1|'+c.toUpperCase().replace(/[^A-Z0-9]/g,'');const r=s.split('').reverse().join('');return fnv(s,2166136261).toString(16).padStart(8,'0')+fnv(r,0x5BD1E995).toString(16).padStart(8,'0')}
 function getKey(){try{return localStorage.getItem('meb_access')||''}catch(e){return ''}}
-const TEACHER='80447ec8fc229f88';
-function unlock(){document.body.classList.remove('locked');const t=getKey()===TEACHER;document.body.classList.toggle('teacher',t);
+/* 10 teacher codes */
+const TEACHERS=new Set(["80447ec8fc229f88", "b181c2df895058b7", "fa63d7faff95890e", "21578f038a4749e3", "52547ff1f9427d29", "8f9e58e78cc4653f", "0a76f97f63a22dc7", "224b61ed6c40db15", "d22c7b2958406a51", "74fe4d90242e49b0"]);
+TEACHERS.forEach(t=>CODES.add(t));
+function unlock(){document.body.classList.remove('locked');const t=TEACHERS.has(getKey());document.body.classList.toggle('teacher',t);
   $('acctTx').textContent=t?'Teacher code (you can record real voices)':'Student code'}
 $('logout').onclick=e=>{const b=e.currentTarget;
   if(!b.classList.contains('sure')){b.classList.add('sure');b.textContent='Tap again to log out';setTimeout(()=>{b.classList.remove('sure');b.textContent='Log out'},4000);return}
