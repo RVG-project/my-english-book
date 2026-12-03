@@ -133,7 +133,10 @@ main{max-width:760px;margin:0 auto;padding:22px 16px}
 .sw{display:flex;align-items:center;justify-content:space-between;background:var(--ul);border-radius:12px;padding:12px 14px;font-size:.92rem}
 .sw input{width:20px;height:20px;accent-color:var(--u)}
 .vinfo{font-size:.85rem;color:var(--muted);line-height:1.5;background:var(--ul);border-radius:12px;padding:11px 13px}
-.vinfo.warn{background:#FBF3D9;color:#6B5420}
+.vinfo.rate{margin-top:10px}.rate[hidden]{display:none}.rate>span{font-size:.86rem;font-weight:600}
+.rb{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font-weight:600;font-size:.88rem}
+.rb.great.on{background:#E6F0E9;border-color:#5E9470;color:#2F5A3E}.rb.almost.on{background:#FBF3D9;border-color:#C9A24A;color:#6B5420}.rb.again.on{background:#F6E5E5;border-color:#B66A6A;color:#7D3B3B}
+.warn{background:#FBF3D9;color:#6B5420}
 .castrow{display:flex;align-items:center;gap:8px;font-size:.86rem;margin:6px 0}
 .castrow b{min-width:98px;font-weight:500}
 .castrow select{flex:1;min-width:0;font:inherit;font-size:.82rem;padding:7px;border-radius:9px;border:1px solid var(--line);background:#fff}
@@ -744,7 +747,7 @@ const Practice={
   bar(){$('prBar').style.width=(100*this.i/this.items.length)+'%'},
   cur(){return this.items[this.i]},
   stepState(){const it=this.cur(),r=this.res[this.i];
-    return {s1:!!it._heard,s2:!!it._rec,s3:!!r}},
+    return {s1:!!it._heard,s2:!!it._rec,s3:!!(r&&!r.self)}},
   show(autoplay){
     this.bar();const it=this.cur(),r=this.res[this.i],last=this.i===this.items.length-1;
     const long=it.t.length>18;
@@ -756,7 +759,9 @@ const Practice={
           <div class="sbtns"><button class="sb" id="sListen">${ico('play')}Listen</button><button class="sb" id="sSlow">Slow</button></div></div></li>
         <li class="step" id="st2"><span class="n">2</span><div><h4>Record yourself</h4><p>Say it out loud. It stops when you finish. Then you hear the model and your voice.</p>
           ${CAN_REC?`<div class="sbtns"><button class="sb big rec" id="sRec">${ico('rec')}Record</button><button class="sb" id="sMine" ${it._rec?'':'disabled'}>${ico('play')}My voice</button><button class="sb" id="sCmp" ${it._rec?'':'disabled'}>${ico('compare')}Model + me</button></div>
-          <canvas class="wave" id="wave" ${it._lv?'':'hidden'}></canvas><div class="stip" id="recTip"></div>`
+          <canvas class="wave" id="wave" ${it._lv?'':'hidden'}></canvas><div class="stip" id="recTip"></div>
+          <div class="rate" id="rate" ${it._rec?'':'hidden'}><span>How did you sound, compared with the model?</span>
+            <div class="sbtns"><button class="rb great" data-l="great">The same</button><button class="rb almost" data-l="almost">Almost</button><button class="rb again" data-l="again">Different</button></div></div>`
           :`<div class="warn">This browser can’t record. Say it out loud and go to step 3.</div>`}</div></li>
         <li class="step" id="st3"><span class="n">3</span><div><h4>Check</h4><p>The app listens and tells you if your pronunciation is clear.</p>
           ${SR?`<div class="sbtns"><button class="sb" id="sCheck">${ico('mic')}Check my pronunciation</button></div>`
@@ -765,7 +770,8 @@ const Practice={
       </ol>
       <div class="pnav"><button class="skip" id="pBack" ${this.i?'':'style="display:none"'}>Back</button><button class="${r?'next':'skip'}" id="pNext">${last?'Finish':(r?'Next':'Skip')}</button></div>`;
     $('sListen').onclick=()=>this.speak(it.t,1);$('sSlow').onclick=()=>this.speak(it.t,0.6);
-    if(CAN_REC){$('sRec').onclick=()=>this.recordMe();$('sMine').onclick=()=>this.playMine();$('sCmp').onclick=()=>this.compare()}
+    if(CAN_REC){$('sRec').onclick=()=>this.recordMe();$('sMine').onclick=()=>this.playMine();$('sCmp').onclick=()=>this.compare();
+      document.querySelectorAll('.rb').forEach(b=>{b.classList.toggle('on',it._self===b.dataset.l);b.onclick=()=>this.selfRate(b.dataset.l)})}
     if(SR)$('sCheck').onclick=()=>this.listening?this.stopRec():this.listen();
     $('pNext').onclick=()=>this.next();$('pBack').onclick=()=>{this.stopAll();this.i--;this.show()};
     if(it._lv)this.draw(it._lv,1);
@@ -794,7 +800,7 @@ const Practice={
         if(!bl){tip.textContent='Nothing was recorded. Tap Record and speak a little louder.';return}
         it._rec=bl;it._dur=(Date.now()-t0)/1000;it._heard=true;
         if(this.cur()!==it)return;
-        $('sMine').disabled=false;$('sCmp').disabled=false;this.paint();
+        $('sMine').disabled=false;$('sCmp').disabled=false;$('rate').hidden=false;this.paint();
         tip.textContent='';this.compare();
       })}
     catch(e){tip.textContent=micMsg(e);return}
@@ -835,12 +841,17 @@ const Practice={
   async compare(){const it=this.cur();if(!it._rec)return;stopBlob();const tip=$('recTip');
     tip.textContent='Model…';await this.voice(it.t,1);if(this.cur()!==it)return;await wait(300);
     tip.textContent='You…';await this.playMine();if(this.cur()!==it)return;
-    tip.textContent=this.res[this.i]?'Do they sound the same? Record again to improve.':'Do they sound the same? Now go to step 3.'},
+    tip.textContent='Listen carefully: do they sound the same? Choose below. Then check with step 3.'},
+  selfRate(l){const it=this.cur();it._self=l;document.querySelectorAll('.rb').forEach(b=>b.classList.toggle('on',b.dataset.l===l));
+    const r=this.res[this.i];
+    if(!r||r.self){this.res[this.i]={level:l,said:'',self:true};this.showRes(this.res[this.i]);this.paint();
+      const n=$('pNext');n.className='next';n.textContent=this.i===this.items.length-1?'Finish':'Next'}
+    if(l==='great')ding()},
   /* ---- step 3 ---- */
-  listen(withRec,retry){
+  listen(withRec,retry,prevCode){
     if(!SR){toast('Please use Google Chrome or Microsoft Edge to check your pronunciation.');return}
     if(!withRec){if(synth)synth.cancel();stopBlob();Rec.cancel();this.stopMeter()}
-    const tStart=Date.now();let errCode='';
+    const tStart=Date.now();let errCode='',heardAudio=false;
     const rec=new SR();this.rec=rec;rec.lang='en-US';rec.interimResults=true;rec.maxAlternatives=5;rec.continuous=false;
     let finals=[],interimLast='',gotError=false,done=false;const it=this.cur();
     const b=$('sCheck'),tip=$('pTip');
@@ -850,10 +861,14 @@ const Practice={
       if(gotError)return;
       if(!finals.length&&interimLast)finals=[interimLast];   /* some Android phones give only interim results */
       if(!finals.length){
-        if(!withRec&&!retry&&Date.now()-tStart<1500){tip.textContent='Starting the microphone…';setTimeout(()=>{if(this.cur()===it)this.listen(false,true)},500);return}
-        if(!withRec)tip.textContent=errCode==='no-speech'?'I didn’t hear anything. Wait for “Listening…”, then say it clearly, close to the phone.':'I didn’t hear you. Tap the button, wait for “Listening…” and speak.'+(errCode?` (${errCode})`:'');return}
+        if(!withRec&&!retry&&Date.now()-tStart<1500){tip.textContent='Starting the microphone…';setTimeout(()=>{if(this.cur()===it)this.listen(false,true,errCode)},500);return}
+        if(withRec)return;
+        this.fails=(this.fails||0)+1;
+        const code=errCode||prevCode||(heardAudio?'no-result':'no-audio');
+        if(this.fails>=2&&!heardAudio)tip.innerHTML=`The automatic check is not working on this phone (${code}). Use step 2: compare and choose how you sounded. <br>Tip: check that the <b>Google</b> app is installed and updated, and that voice typing works.`;
+        else tip.textContent=(code==='no-speech'||code==='no-result')?`I didn’t hear the words (${code}). Wait for “Listening…”, then say it clearly, close to the phone.`:`I didn’t hear you (${code}). Tap the button, wait for “Listening…” and speak.`;return}
       const j=judge(it.t,finals);const prev=this.res[this.i];
-      if(!prev||LV.indexOf(j.level)>=LV.indexOf(prev.level))this.res[this.i]=j;
+      if(!prev||prev.self||LV.indexOf(j.level)>=LV.indexOf(prev.level))this.res[this.i]=j;
       tip.textContent='';this.showRes(j);this.feedbackSound(j.level);this.paint();
       const n=$('pNext');n.className='next';n.textContent=this.i===this.items.length-1?'Finish':'Next'};
     rec.onresult=e=>{let interim='';for(let k=e.resultIndex;k<e.results.length;k++){const res=e.results[k];
@@ -869,7 +884,7 @@ const Practice={
       tip.textContent=m[e.error]||('The microphone didn’t work ('+e.error+'). Try again.');finish()};
     rec.onend=finish;
     try{rec.start();this.listening=true;
-      if(!withRec){b.classList.add('on');b.innerHTML=ico('stop')+'Stop';tip.textContent='Starting…';rec.onaudiostart=()=>{if(this.cur()===it)tip.textContent='Listening… say it now.'}}
+      if(!withRec){b.classList.add('on');b.innerHTML=ico('stop')+'Stop';tip.textContent='Starting…';rec.onaudiostart=()=>{heardAudio=true;if(this.cur()===it)tip.textContent='Listening… say it now.'}}
       this.to=setTimeout(()=>{try{rec.stop()}catch(_){}},8000)}
     catch(err){if(!withRec)tip.textContent='The microphone is busy. Wait a second and try again.';this.listening=false}
   },
@@ -878,6 +893,8 @@ const Practice={
   showRes(j){const R=$('pRes');if(!R)return;
     const t={great:['Clear and correct','★★★','Great job! Go to the next one.'],almost:['Almost there','★★☆','Listen again and say it slowly.'],again:['Not clear yet','★☆☆','Listen, record yourself and compare. Then check again.']}[j.level];
     R.className='res show '+j.level;
+    if(j.self){const s={great:['You said: the same','★★★','Good! Check with step 3 to be sure.'],almost:['You said: almost','★★☆','Listen again, then record yourself once more.'],again:['You said: different','★☆☆','Listen slowly, record again and compare.']}[j.level];
+      R.innerHTML=`<div class="big">${s[0]} <span class="stars">${s[1]}</span></div><div class="heard">${s[2]}</div>`;return}
     R.innerHTML=`<div class="big">${t[0]} <span class="stars">${t[1]}</span></div><div class="heard">The app heard: “${(j.said||'').replace(/</g,'&lt;')}”</div><div class="heard">${t[2]}</div>`},
   next(){this.stopAll();if(this.i<this.items.length-1){this.i++;this.show()}else this.summary()},
   summary(){
@@ -895,7 +912,7 @@ const Practice={
         <circle cx="75" cy="75" r="64" fill="none" stroke="var(--u)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-pct/100)}"/></svg>
         <b>${g}/${n}<small>clear</small></b></div>
       <h3>${msg}</h3><div class="pcount">${g} clear, ${a} almost, ${n-g-a} to practice</div>
-      <ul class="slist">${this.items.map((it,k)=>`<li><i class="lv ${this.res[k]?this.res[k].level:''}"></i><span>${it.t}</span>${it._rec?`<button data-k="${k}" aria-label="Play my voice">${ico('play')}</button>`:''}</li>`).join('')}</ul></div>
+      <ul class="slist">${this.items.map((it,k)=>`<li><i class="lv ${this.res[k]?this.res[k].level:''}"></i><span>${it.t}${this.res[k]&&this.res[k].self?' <small style="color:var(--muted)">(your rating)</small>':''}</span>${it._rec?`<button data-k="${k}" aria-label="Play my voice">${ico('play')}</button>`:''}</li>`).join('')}</ul></div>
       ${recs.length?`<div class="pnav"><button class="skip" id="pSaveAll">${ico('down')} Save my recordings</button></div>`:''}
       <div class="pnav">${miss.length?`<button class="next" id="pMiss">Practice the ${miss.length} again</button>`:''}<button class="skip" id="pAgain">Start again</button></div>
       <div class="pnav"><button class="skip" id="pDone">Close</button></div>`;
