@@ -1,7 +1,7 @@
 /* My English Book – offline support.
    The page is always taken from the internet when there is connection (so updates arrive at once),
    and from the phone's memory when there is no connection. */
-const V = 'meb-v7';
+const V = 'meb-v8';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
