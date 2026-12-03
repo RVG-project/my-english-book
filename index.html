@@ -310,6 +310,10 @@ body.locked{overflow:hidden}
     <div class="sw" style="margin-bottom:8px"><span>Only American voices (en-US)</span><input type="checkbox" id="usOnly" checked></div>
     <button class="allus" id="allUS">Change all characters to American voices</button>
     <div id="castgrid"></div></div>
+  <div class="sec"><label class="t">Pronunciation check test</label>
+    <div class="appinfo">Tap the button and say “Hello, how are you?”. If it fails, send a screenshot of this box to your teacher.
+    <button id="mtBtn">Test the microphone</button><pre id="mtLog" style="white-space:pre-wrap;font-size:.78rem;margin:10px 0 0;color:var(--ink)"></pre>
+    <div class="seg" id="srSeg" style="margin-top:10px"><button data-m="A">Check mode A</button><button data-m="B">Check mode B</button></div></div></div>
   <div class="sec"><label class="t">App</label><div class="appinfo" id="appInfo"></div></div>
   <div class="sec"><label class="t">Access</label><div class="acct"><span id="acctTx">Student code</span><button id="logout">Log out</button></div></div>
 </div></div>
@@ -734,6 +738,20 @@ function saveBest(id,txt,score){if(!id)return;try{const s=bestStore();const old=
 /* ================= PRACTICE: listen → record yourself → check ================= */
 const IS_MOBILE=/android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent);
 const LV=['again','almost','great'];
+/* two ways to ask the phone for speech recognition; some Android phones only answer to the simple one (B) */
+function srMode(){try{return localStorage.getItem('meb_srmode')||'A'}catch(e){return 'A'}}
+function setSrMode(m){try{localStorage.setItem('meb_srmode',m)}catch(e){}}
+function newRec(mode){const rec=new SR();rec.lang='en-US';rec.continuous=false;
+  if(mode==='B'){rec.interimResults=false;rec.maxAlternatives=1}else{rec.interimResults=true;rec.maxAlternatives=5}return rec}
+function micTest(){const out=$('mtLog'),b=$('mtBtn');if(!SR){out.textContent='This browser has no speech recognition. Use Google Chrome.';return}
+  if(synth)synth.cancel();const mode=srMode(),rec=newRec(mode),t0=Date.now(),log=[];
+  const add=s=>{log.push(((Date.now()-t0)/1000).toFixed(1)+'s  '+s);out.textContent=log.join('\n')};
+  add('mode '+mode+', language en-US. Say: Hello, how are you?');
+  ['start','audiostart','soundstart','speechstart','speechend','soundend','audioend'].forEach(ev=>rec.addEventListener(ev,()=>add(ev)));
+  rec.onresult=e=>{for(let k=e.resultIndex;k<e.results.length;k++){const r=e.results[k];add((r.isFinal?'RESULT: ':'partial: ')+'“'+r[0].transcript+'”')}};
+  rec.onnomatch=()=>add('NO MATCH (heard sound, no words)');rec.onerror=e=>add('ERROR: '+e.error+(e.message?' '+e.message:''));
+  rec.onend=()=>{add('end');b.disabled=false;b.textContent='Test again'};
+  try{rec.start();b.disabled=true;b.textContent='Listening…';setTimeout(()=>{try{rec.stop()}catch(_){}},9000)}catch(e){add('could not start: '+e.message)}}
 const Practice={
   items:[],i:0,res:[],title:'',id:null,rec:null,listening:false,meter:null,
   open(title,id,items){
@@ -854,7 +872,7 @@ const Practice={
     if(!SR){toast('Please use Google Chrome or Microsoft Edge to check your pronunciation.');return}
     if(!withRec){if(synth)synth.cancel();stopBlob();Rec.cancel();this.stopMeter()}
     const tStart=Date.now();let errCode='',heardAudio=false,heardSpeech=false,noMatch=false;
-    const rec=new SR();this.rec=rec;rec.lang='en-US';rec.interimResults=true;rec.maxAlternatives=5;rec.continuous=false;
+    const mode=srMode();const rec=newRec(mode);this.rec=rec;
     let finals=[],interimLast='',gotError=false,done=false;const it=this.cur();
     const b=$('sCheck'),tip=$('pTip');
     const finish=()=>{if(done)return;done=true;clearTimeout(this.to);this.listening=false;
@@ -866,8 +884,9 @@ const Practice={
         if(!withRec&&!retry&&Date.now()-tStart<1500){tip.textContent='Starting the microphone…';setTimeout(()=>{if(this.cur()===it)this.listen(false,true,errCode)},500);return}
         if(withRec)return;
         this.fails=(this.fails||0)+1;
-        const code=noMatch?'no-match':errCode||prevCode||(heardSpeech?'speech-no-words':heardAudio?'no-result':'no-audio');
-        if(noMatch||heardSpeech)tip.textContent=`The app heard your voice but couldn’t understand the words (${code}). Say it louder and more slowly, about 20 cm from the phone.`;
+        const code=noMatch?'no-match '+mode:errCode||prevCode||(heardSpeech?'speech-no-words':heardAudio?'no-result':'no-audio');
+        if(noMatch&&mode==='A'){setSrMode('B');tip.textContent=`The app heard your voice but couldn’t understand the words (${code}). I changed a setting: tap “Check again” and try once more.`}
+        else if(noMatch||heardSpeech)tip.textContent=`The app heard your voice but couldn’t understand the words (${code}). Say it louder and more slowly, about 20 cm from the phone.`;
         else if(this.fails>=2&&!heardAudio)tip.innerHTML=`The automatic check is not working on this phone (${code}). Use step 2: compare and choose how you sounded. <br>Tip: check that the <b>Google</b> app is installed and updated, and that voice typing works.`;
         else tip.textContent=(code==='no-speech'||code==='no-result')?`I didn’t hear the words (${code}). Wait for “Listening…”, then say it clearly, close to the phone.`:`I didn’t hear you (${code}). Tap the button, wait for “Listening…” and speak.`;return}
       const j=judge(it.t,finals);const prev=this.res[this.i];
@@ -975,5 +994,8 @@ window.addEventListener('appinstalled',()=>{$('inst').classList.remove('show');t
 $('instYes').onclick=doInstall;
 $('instNo').onclick=()=>{$('inst').classList.remove('show');try{localStorage.setItem('meb_inst_no',Date.now())}catch(_){}};
 appInfo();
+$('mtBtn').onclick=micTest;
+function paintSr(){document.querySelectorAll('#srSeg button').forEach(b=>b.classList.toggle('on',b.dataset.m===srMode()))}
+document.querySelectorAll('#srSeg button').forEach(b=>b.onclick=()=>{setSrMode(b.dataset.m);paintSr()});paintSr();
 </script>
 </body></html>
