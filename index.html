@@ -466,7 +466,9 @@ const Rec={
   async start(maxMs,onstop){
     if(!CAN_REC)throw new Error('norec');
     this.cancel();
-    this.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    /* on phones, plain microphone settings: 'call mode' filters can leave the microphone quiet for the pronunciation check */
+    const mob=/android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent);
+    this.stream=await navigator.mediaDevices.getUserMedia({audio:mob?{echoCancellation:false,noiseSuppression:false,autoGainControl:true}:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
     const m=recMime();this.mime=m;
     this.mr=m?new MediaRecorder(this.stream,{mimeType:m}):new MediaRecorder(this.stream);
     this.chunks=[];this.onstop=onstop;
@@ -851,7 +853,7 @@ const Practice={
   listen(withRec,retry,prevCode){
     if(!SR){toast('Please use Google Chrome or Microsoft Edge to check your pronunciation.');return}
     if(!withRec){if(synth)synth.cancel();stopBlob();Rec.cancel();this.stopMeter()}
-    const tStart=Date.now();let errCode='',heardAudio=false;
+    const tStart=Date.now();let errCode='',heardAudio=false,heardSpeech=false,noMatch=false;
     const rec=new SR();this.rec=rec;rec.lang='en-US';rec.interimResults=true;rec.maxAlternatives=5;rec.continuous=false;
     let finals=[],interimLast='',gotError=false,done=false;const it=this.cur();
     const b=$('sCheck'),tip=$('pTip');
@@ -864,8 +866,9 @@ const Practice={
         if(!withRec&&!retry&&Date.now()-tStart<1500){tip.textContent='Starting the microphone…';setTimeout(()=>{if(this.cur()===it)this.listen(false,true,errCode)},500);return}
         if(withRec)return;
         this.fails=(this.fails||0)+1;
-        const code=errCode||prevCode||(heardAudio?'no-result':'no-audio');
-        if(this.fails>=2&&!heardAudio)tip.innerHTML=`The automatic check is not working on this phone (${code}). Use step 2: compare and choose how you sounded. <br>Tip: check that the <b>Google</b> app is installed and updated, and that voice typing works.`;
+        const code=noMatch?'no-match':errCode||prevCode||(heardSpeech?'speech-no-words':heardAudio?'no-result':'no-audio');
+        if(noMatch||heardSpeech)tip.textContent=`The app heard your voice but couldn’t understand the words (${code}). Say it louder and more slowly, about 20 cm from the phone.`;
+        else if(this.fails>=2&&!heardAudio)tip.innerHTML=`The automatic check is not working on this phone (${code}). Use step 2: compare and choose how you sounded. <br>Tip: check that the <b>Google</b> app is installed and updated, and that voice typing works.`;
         else tip.textContent=(code==='no-speech'||code==='no-result')?`I didn’t hear the words (${code}). Wait for “Listening…”, then say it clearly, close to the phone.`:`I didn’t hear you (${code}). Tap the button, wait for “Listening…” and speak.`;return}
       const j=judge(it.t,finals);const prev=this.res[this.i];
       if(!prev||prev.self||LV.indexOf(j.level)>=LV.indexOf(prev.level))this.res[this.i]=j;
@@ -884,7 +887,7 @@ const Practice={
       tip.textContent=m[e.error]||('The microphone didn’t work ('+e.error+'). Try again.');finish()};
     rec.onend=finish;
     try{rec.start();this.listening=true;
-      if(!withRec){b.classList.add('on');b.innerHTML=ico('stop')+'Stop';tip.textContent='Starting…';rec.onaudiostart=()=>{heardAudio=true;if(this.cur()===it)tip.textContent='Listening… say it now.'}}
+      if(!withRec){b.classList.add('on');b.innerHTML=ico('stop')+'Stop';tip.textContent='Starting…';rec.onspeechstart=()=>{heardSpeech=true};rec.onnomatch=()=>{noMatch=true};rec.onaudiostart=()=>{heardAudio=true;if(this.cur()===it)tip.textContent='Listening… say it now.'}}
       this.to=setTimeout(()=>{try{rec.stop()}catch(_){}},8000)}
     catch(err){if(!withRec)tip.textContent='The microphone is busy. Wait a second and try again.';this.listening=false}
   },
