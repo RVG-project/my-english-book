@@ -138,6 +138,7 @@ main{max-width:760px;margin:0 auto;padding:22px 16px}
 .castrow b{min-width:98px;font-weight:500}
 .castrow select{flex:1;min-width:0;font:inherit;font-size:.82rem;padding:7px;border-radius:9px;border:1px solid var(--line);background:#fff}
 .castrow button{border:0;background:var(--ul);border-radius:9px;width:34px;height:34px;display:flex;align-items:center;justify-content:center}
+.allus{width:100%;border:1.5px solid var(--u);background:#fff;color:var(--u);border-radius:12px;padding:10px 12px;font-weight:600;font-size:.9rem;margin-bottom:10px}
 .acct{display:flex;align-items:center;gap:10px;background:var(--ul);border-radius:12px;padding:12px 14px;font-size:.9rem}
 .acct span{flex:1}
 .acct button{border:1.5px solid #A35656;background:#fff;color:#A35656;border-radius:999px;padding:7px 14px;font-weight:600;font-size:.85rem;white-space:nowrap}
@@ -302,7 +303,10 @@ body.locked{overflow:hidden}
     <div class="seg" id="speedSeg"><button data-v="0.75">Slow</button><button data-v="0.92">Normal</button><button data-v="1.02">Natural</button></div></div>
   <div class="sec"><div class="sw"><span>Sound effects</span><input type="checkbox" id="sfx" checked></div></div>
   <div class="sec"><label class="t">Voices</label><div class="vinfo" id="vinfo"></div></div>
-  <div class="sec"><label class="t">Character voices</label><div id="castgrid"></div></div>
+  <div class="sec"><label class="t">Character voices</label>
+    <div class="sw" style="margin-bottom:8px"><span>Only American voices (en-US)</span><input type="checkbox" id="usOnly" checked></div>
+    <button class="allus" id="allUS">Change all characters to American voices</button>
+    <div id="castgrid"></div></div>
   <div class="sec"><label class="t">App</label><div class="appinfo" id="appInfo"></div></div>
   <div class="sec"><label class="t">Access</label><div class="acct"><span id="acctTx">Student code</span><button id="logout">Log out</button></div></div>
 </div></div>
@@ -354,6 +358,7 @@ function natural(v){return v&&/natural|neural|online|premium|enhanced|siri|googl
 function loadVoices(){
   if(!synth)return;
   voices=synth.getVoices().filter(v=>/^en/i.test(v.lang)).sort((a,b)=>score(b)-score(a));
+  if(store.usOnly!==false){const us=voices.filter(v=>/^en[-_]US/i.test(v.lang));if(us.length)voices=us}
   if(voices.length){const top=score(voices[0]);const good=voices.filter(v=>score(v)>=top-60);if(good.length)voicesGood=good}
   const saved=store.voices||{};assign={};const used=new Map();
   const PRI=['Ms. Rivera','Ana','Tom','Lucía','Diego','Mrs. Smith','Mr. Torres','Kenji','Sofía','Lucas','Emma','Daniel','Mom','Grandma Julia','Seller','Elena','Guard','Tourist','Students','Narrator'];
@@ -395,6 +400,12 @@ function buildCast(){
   });
 }
 if(synth){loadVoices();synth.onvoiceschanged=loadVoices;setTimeout(loadVoices,700)}
+$('usOnly').checked=store.usOnly!==false;
+$('usOnly').onchange=e=>{store.usOnly=e.target.checked;store.voices={};save();loadVoices();
+  toast(e.target.checked?'Only American (en-US) voices are used now.':'All English voices are available now.')};
+$('allUS').onclick=()=>{store.usOnly=true;store.voices={};save();$('usOnly').checked=true;loadVoices();
+  const n=voices.filter(v=>/^en[-_]US/i.test(v.lang)).length;
+  toast(n?'All characters now use American (en-US) voices.':'This device has no American (en-US) voices. Install them in the phone settings (Text-to-speech).')};
 
 function styleFor(who,text){
   const c=CAST[who]||CAST.Narrator,[g,kid]=c;
@@ -792,8 +803,8 @@ const Practice={
     if(both)this.listen(true);
   },
   startMeter(it){
-    try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume&&ac.resume();
-      const src=ac.createMediaStreamSource(Rec.stream),an=ac.createAnalyser();an.fftSize=1024;src.connect(an);
+    try{const mc=new (window.AudioContext||window.webkitAudioContext)();this.mc=mc;mc.resume&&mc.resume();
+      const src=mc.createMediaStreamSource(Rec.stream),an=mc.createAnalyser();an.fftSize=1024;src.connect(an);
       const buf=new Uint8Array(an.fftSize),lv=[];it._lv=lv;const cv=$('wave');cv.hidden=false;
       let spoke=false,quiet=0,last=performance.now(),t0=last;
       const loop=now=>{if(!this.meter)return;
@@ -806,7 +817,7 @@ const Practice={
       this.meter=requestAnimationFrame(loop);this.meterSrc=src;
     }catch(e){}
   },
-  stopMeter(){if(this.meter){cancelAnimationFrame(this.meter);this.meter=null}try{this.meterSrc&&this.meterSrc.disconnect()}catch(e){}},
+  stopMeter(){if(this.meter){cancelAnimationFrame(this.meter);this.meter=null}try{this.meterSrc&&this.meterSrc.disconnect()}catch(e){}try{this.mc&&this.mc.close()}catch(e){}this.mc=null;this.meterSrc=null},
   draw(lv,prog){const cv=$('wave');if(!cv)return;const r=window.devicePixelRatio||1,W=Math.min(cv.clientWidth,cv.parentElement.clientWidth),H=cv.clientHeight;
     if(!W)return;cv.width=W*r;cv.height=H*r;const g=cv.getContext('2d');g.scale(r,r);
     const n=Math.max(1,Math.floor(W/5)),col=getComputedStyle(document.documentElement).getPropertyValue('--u').trim()||'#3F6E9C';
@@ -826,9 +837,10 @@ const Practice={
     tip.textContent='You…';await this.playMine();if(this.cur()!==it)return;
     tip.textContent=this.res[this.i]?'Do they sound the same? Record again to improve.':'Do they sound the same? Now go to step 3.'},
   /* ---- step 3 ---- */
-  listen(withRec){
+  listen(withRec,retry){
     if(!SR){toast('Please use Google Chrome or Microsoft Edge to check your pronunciation.');return}
-    if(!withRec&&synth)synth.cancel();
+    if(!withRec){if(synth)synth.cancel();stopBlob();Rec.cancel();this.stopMeter()}
+    const tStart=Date.now();let errCode='';
     const rec=new SR();this.rec=rec;rec.lang='en-US';rec.interimResults=true;rec.maxAlternatives=5;rec.continuous=false;
     let finals=[],interimLast='',gotError=false,done=false;const it=this.cur();
     const b=$('sCheck'),tip=$('pTip');
@@ -837,7 +849,9 @@ const Practice={
       b.classList.remove('on');b.innerHTML=ico('mic')+'Check again';
       if(gotError)return;
       if(!finals.length&&interimLast)finals=[interimLast];   /* some Android phones give only interim results */
-      if(!finals.length){if(!withRec)tip.textContent='I didn’t hear you. Tap the button and speak a little louder.';return}
+      if(!finals.length){
+        if(!withRec&&!retry&&Date.now()-tStart<1500){tip.textContent='Starting the microphone…';setTimeout(()=>{if(this.cur()===it)this.listen(false,true)},500);return}
+        if(!withRec)tip.textContent=errCode==='no-speech'?'I didn’t hear anything. Wait for “Listening…”, then say it clearly, close to the phone.':'I didn’t hear you. Tap the button, wait for “Listening…” and speak.'+(errCode?` (${errCode})`:'');return}
       const j=judge(it.t,finals);const prev=this.res[this.i];
       if(!prev||LV.indexOf(j.level)>=LV.indexOf(prev.level))this.res[this.i]=j;
       tip.textContent='';this.showRes(j);this.feedbackSound(j.level);this.paint();
@@ -845,7 +859,7 @@ const Practice={
     rec.onresult=e=>{let interim='';for(let k=e.resultIndex;k<e.results.length;k++){const res=e.results[k];
         if(res.isFinal){for(let a=0;a<res.length;a++)finals.push(res[a].transcript)}else interim+=res[0].transcript}
       if(interim){interimLast=interim;if(!withRec)tip.textContent='… '+interim}};
-    rec.onerror=e=>{if(e.error==='aborted'||e.error==='no-speech')return;
+    rec.onerror=e=>{errCode=e.error;if(e.error==='aborted'||e.error==='no-speech')return;
       gotError=true;if(withRec)return;
       const m={'not-allowed':'Allow the microphone: tap the lock icon next to the address, then Microphone → Allow.',
         'service-not-allowed':'Allow the microphone: tap the lock icon next to the address, then Microphone → Allow.',
@@ -855,7 +869,7 @@ const Practice={
       tip.textContent=m[e.error]||('The microphone didn’t work ('+e.error+'). Try again.');finish()};
     rec.onend=finish;
     try{rec.start();this.listening=true;
-      if(!withRec){b.classList.add('on');b.innerHTML=ico('stop')+'Stop';tip.textContent='Listening… say it now.'}
+      if(!withRec){b.classList.add('on');b.innerHTML=ico('stop')+'Stop';tip.textContent='Starting…';rec.onaudiostart=()=>{if(this.cur()===it)tip.textContent='Listening… say it now.'}}
       this.to=setTimeout(()=>{try{rec.stop()}catch(_){}},8000)}
     catch(err){if(!withRec)tip.textContent='The microphone is busy. Wait a second and try again.';this.listening=false}
   },
